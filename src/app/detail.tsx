@@ -1,6 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
-// Tambahkan Stack dari expo-router
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 export default function DetailPage() {
   const router = useRouter();
@@ -14,7 +13,6 @@ export default function DetailPage() {
 
   return (
     <View style={[styles.container, { backgroundColor: containerBg }]}>
-      {/* KODE BARU: Mengubah warna Header atas secara dinamis */}
       <Stack.Screen
         options={{
           headerStyle: { backgroundColor: containerBg },

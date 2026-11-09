@@ -1,40 +1,27 @@
 import { useState } from "react";
 import { Modal, Pressable, Text, TouchableOpacity, View } from "react-native";
-import { styles } from "../constants/styles";
+import { getStyles } from "../constants/styles";
 import { CartItem, formatRupiah, hitungTotal } from "../constants/utils";
 
 interface OrderSummaryProps {
   cartData: CartItem[];
   onDecrease: (id: string) => void;
-  onClearCart: () => void; // Fungsi baru untuk mereset keranjang setelah sukses
+  onClearCart: () => void;
+  isDarkMode: boolean;
 }
 
 const OrderSummary = ({
   cartData,
   onDecrease,
   onClearCart,
+  isDarkMode,
 }: OrderSummaryProps) => {
-  // State untuk mengontrol pop-up struk terbuka/tertutup
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const styles = getStyles(isDarkMode);
 
-  if (cartData.length === 0) {
-    return null;
-  }
+  if (cartData.length === 0) return null;
 
   const totalBelanja = hitungTotal(cartData);
-
-  // Buka Modal Struk
-  const handleCheckout = () => {
-    setIsModalVisible(true);
-  };
-
-  // Tutup Modal dan Kosongkan Keranjang (Checkout Selesai)
-  const handleFinishCheckout = () => {
-    setIsModalVisible(false);
-    onClearCart();
-  };
-
-  // Tanggal saat ini untuk dicetak di struk
   const currentDate = new Date().toLocaleString("id-ID", {
     weekday: "long",
     year: "numeric",
@@ -46,7 +33,6 @@ const OrderSummary = ({
 
   return (
     <View style={styles.summaryContainer}>
-      {/* List Item di Order Summary (Bawah) */}
       {cartData.map((item) => (
         <View key={item.id} style={styles.summaryItemRow}>
           <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
@@ -56,11 +42,13 @@ const OrderSummary = ({
             >
               <Text style={styles.qtyBtnText}>-</Text>
             </TouchableOpacity>
-            <Text style={{ marginHorizontal: 10 }}>
+            <Text style={[styles.itemText, { marginHorizontal: 10 }]}>
               {item.qty}x {item.name}
             </Text>
           </View>
-          <Text>{formatRupiah(item.price * item.qty)}</Text>
+          <Text style={styles.itemText}>
+            {formatRupiah(item.price * item.qty)}
+          </Text>
         </View>
       ))}
 
@@ -71,29 +59,20 @@ const OrderSummary = ({
         </Text>
       </View>
 
-      <Pressable style={styles.checkoutButton} onPress={handleCheckout}>
+      <Pressable
+        style={styles.checkoutButton}
+        onPress={() => setIsModalVisible(true)}
+      >
         <Text style={styles.checkoutText}>Pesan Sekarang</Text>
       </Pressable>
 
-      <Pressable style={styles.checkoutButton} onPress={handleCheckout}>
-        <Text style={styles.checkoutText}>Restu Gilang saputra</Text>
-      </Pressable>
-
-      <Pressable style={styles.checkoutButton} onPress={handleCheckout}>
-        <Text style={styles.checkoutText}>202410370110014</Text>
-      </Pressable>
-
-      {/* --- POP UP MODAL STRUK (RECEIPT) --- */}
       <Modal visible={isModalVisible} transparent={true} animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.receiptContainer}>
             <Text style={styles.receiptHeader}>FlavorTrack</Text>
             <Text style={styles.receiptDate}>{currentDate}</Text>
-
-            {/* Garis Putus-putus */}
             <View style={styles.receiptDivider} />
 
-            {/* List Pesanan di Struk */}
             {cartData.map((item) => (
               <View key={`receipt-${item.id}`} style={styles.summaryItemRow}>
                 <Text style={styles.receiptItemText}>
@@ -105,10 +84,7 @@ const OrderSummary = ({
               </View>
             ))}
 
-            {/* Garis Putus-putus */}
             <View style={styles.receiptDivider} />
-
-            {/* Total di Struk */}
             <View style={styles.summaryTotalRow}>
               <Text style={styles.summaryTotalText}>Total</Text>
               <Text style={styles.receiptTotalText}>
@@ -119,11 +95,12 @@ const OrderSummary = ({
             <Text style={styles.receiptFooter}>
               Terima kasih atas pesanan Anda!
             </Text>
-
-            {/* Tombol Tutup Struk */}
             <TouchableOpacity
               style={styles.doneButton}
-              onPress={handleFinishCheckout}
+              onPress={() => {
+                setIsModalVisible(false);
+                onClearCart();
+              }}
             >
               <Text style={styles.doneButtonText}>Selesai & Bayar</Text>
             </TouchableOpacity>
