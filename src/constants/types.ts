@@ -13,3 +13,12 @@ export interface ApiResponse<T> {
   data: T;
   message: string;
 }
+
+export interface OrderRecord {
+  id: string;
+  user_id: string;
+  items_summary: string;
+  total_price: number;
+  status: "pending" | "completed";
+  created_at: string;
+}
