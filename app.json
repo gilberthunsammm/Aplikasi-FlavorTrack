@@ -33,7 +33,13 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "FlavorTrack membutuhkan akses lokasi untuk menampilkan posisi pengguna."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
