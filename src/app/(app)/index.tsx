@@ -373,6 +373,11 @@ export default function Index() {
       {/* RINGKASAN KERANJANG DAN CHECKOUT */}
       {/* ================================== */}
 
+{/* ================================================== */}
+      {/* MODUL 5 - INTEGRASI CHECKOUT & HAPTIC (TEGAR)      */}
+      {/* Menghubungkan Cart, User Session, & OrderSummary   */}
+      {/* ================================================== */}
+
       <OrderSummary
         cartData={cart}
         onDecrease={handleDecreaseItem}
