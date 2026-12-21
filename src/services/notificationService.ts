@@ -1,6 +1,6 @@
-
-import * as Notifications from "expo-notifications";
+import Constants from "expo-constants";
 import * as Device from "expo-device";
+import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 // ==========================================
@@ -21,8 +21,16 @@ Notifications.setNotificationHandler({
 // 2. KONFIGURASI CHANNEL ANDROID
 // ==========================================
 
-async function setupNotificationChannel() {
-  if (Platform.OS === "android") {
+async function setupNotificationChannel(): Promise<boolean> {
+  if (Platform.OS !== "android") {
+    return true;
+  }
+
+  if (!Device.isDevice) {
+    return false;
+  }
+
+  try {
     await Notifications.setNotificationChannelAsync("default", {
       name: "FlavorTrack Notifications",
       importance: Notifications.AndroidImportance.MAX,
@@ -30,6 +38,18 @@ async function setupNotificationChannel() {
       lightColor: "#2563eb",
       sound: "default",
     });
+
+    console.log("Notification channel berhasil dibuat.");
+
+    return true;
+  } catch (error) {
+    console.warn(
+      "Notification channel gagal dibuat. Melanjutkan proses:",
+      error,
+    );
+
+    // Jangan menghentikan aplikasi jika channel gagal.
+    return false;
   }
 }
 
@@ -38,8 +58,22 @@ async function setupNotificationChannel() {
 // ==========================================
 
 export async function requestNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === "web") {
+    console.log("Notifikasi native tidak tersedia di web.");
+    return false;
+  }
+
+  if (!Device.isDevice) {
+    console.log("Notifikasi membutuhkan perangkat fisik.");
+    return false;
+  }
+
   try {
-    await setupNotificationChannel();
+    // Buat channel Android terlebih dahulu.
+    // Jika gagal, proses izin tetap dilanjutkan.
+    if (Platform.OS === "android") {
+      await setupNotificationChannel();
+    }
 
     const { status: existingStatus } =
       await Notifications.getPermissionsAsync();
@@ -47,8 +81,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
     let finalStatus = existingStatus;
 
     if (existingStatus !== "granted") {
-      const { status } =
-        await Notifications.requestPermissionsAsync();
+      const { status } = await Notifications.requestPermissionsAsync();
 
       finalStatus = status;
     }
@@ -57,6 +90,8 @@ export async function requestNotificationPermission(): Promise<boolean> {
       console.log("Izin notifikasi tidak diberikan.");
       return false;
     }
+
+    console.log("Izin notifikasi berhasil diberikan.");
 
     return true;
   } catch (error) {
@@ -67,10 +102,13 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
 // ==========================================
 // 4. REGISTRASI EXPO PUSH NOTIFICATION
-// BAGIAN INI DIPERTAHANKAN
 // ==========================================
 
-export async function registerForPushNotifications() {
+export async function registerForPushNotifications(): Promise<string | null> {
+  if (Platform.OS === "web") {
+    return null;
+  }
+
   if (!Device.isDevice) {
     console.log("Push notification membutuhkan perangkat fisik.");
     return null;
@@ -83,8 +121,22 @@ export async function registerForPushNotifications() {
       return null;
     }
 
+    // Mengambil project ID dari konfigurasi Expo.
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ??
+      Constants.easConfig?.projectId;
+
+    if (!projectId) {
+      console.warn(
+        "EAS Project ID belum ditemukan. Periksa konfigurasi app.json.",
+      );
+      return null;
+    }
+
     const token = (
-      await Notifications.getExpoPushTokenAsync()
+      await Notifications.getExpoPushTokenAsync({
+        projectId,
+      })
     ).data;
 
     console.log("Expo Push Token:", token);
@@ -92,6 +144,7 @@ export async function registerForPushNotifications() {
     return token;
   } catch (error) {
     console.error("Gagal mendaftarkan Push Notification:", error);
+
     return null;
   }
 }
@@ -108,25 +161,25 @@ export async function sendLocalNotification(): Promise<string | null> {
       return null;
     }
 
-    const notificationId =
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "FlavorTrack 🍽️",
-          body: "Selamat datang kembali di FlavorTrack!",
-          sound: "default",
-          data: {
-            screen: "index",
-            type: "welcome",
-          },
+    const notificationId = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "FlavorTrack 🍽️",
+        body: "Selamat datang kembali di FlavorTrack!",
+        sound: "default",
+        data: {
+          screen: "index",
+          type: "welcome",
         },
-        trigger: null,
-      });
+      },
+      trigger: null,
+    });
 
     console.log("Local Notification berhasil dikirim:", notificationId);
 
     return notificationId;
   } catch (error) {
     console.error("Gagal mengirim Local Notification:", error);
+
     return null;
   }
 }
@@ -143,29 +196,29 @@ export async function scheduleNotification(): Promise<string | null> {
       return null;
     }
 
-    const notificationId =
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "FlavorTrack 🍽️",
-          body: "Jangan lupa cek menu favoritmu hari ini!",
-          sound: "default",
-          data: {
-            screen: "index",
-            type: "reminder",
-          },
+    const notificationId = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "FlavorTrack 🍽️",
+        body: "Jangan lupa cek menu favoritmu hari ini!",
+        sound: "default",
+        data: {
+          screen: "index",
+          type: "reminder",
         },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 10,
-          repeats: false,
-        },
-      });
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 10,
+        repeats: false,
+      },
+    });
 
     console.log("Notifikasi berhasil dijadwalkan:", notificationId);
 
     return notificationId;
   } catch (error) {
     console.error("Gagal menjadwalkan notifikasi:", error);
+
     return null;
   }
 }
@@ -174,17 +227,18 @@ export async function scheduleNotification(): Promise<string | null> {
 // 7. MEMBATALKAN NOTIFIKASI BERDASARKAN ID
 // ==========================================
 
-export async function cancelNotification(notificationId: string) {
+export async function cancelNotification(
+  notificationId: string,
+): Promise<boolean> {
   try {
-    await Notifications.cancelScheduledNotificationAsync(
-      notificationId
-    );
+    await Notifications.cancelScheduledNotificationAsync(notificationId);
 
     console.log("Notifikasi berhasil dibatalkan:", notificationId);
 
     return true;
   } catch (error) {
     console.error("Gagal membatalkan notifikasi:", error);
+
     return false;
   }
 }
@@ -193,7 +247,7 @@ export async function cancelNotification(notificationId: string) {
 // 8. MEMBATALKAN SEMUA NOTIFIKASI TERJADWAL
 // ==========================================
 
-export async function cancelAllNotifications() {
+export async function cancelAllNotifications(): Promise<boolean> {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -202,6 +256,7 @@ export async function cancelAllNotifications() {
     return true;
   } catch (error) {
     console.error("Gagal membatalkan notifikasi:", error);
+
     return false;
   }
 }
@@ -220,6 +275,7 @@ export async function getScheduledNotifications() {
     return notifications;
   } catch (error) {
     console.error("Gagal mengambil daftar notifikasi:", error);
+
     return [];
   }
 }
