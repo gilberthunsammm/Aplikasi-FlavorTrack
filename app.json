@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "project_mobile",
@@ -39,7 +40,10 @@
         {
           "locationWhenInUsePermission": "FlavorTrack membutuhkan akses lokasi untuk menampilkan posisi pengguna."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

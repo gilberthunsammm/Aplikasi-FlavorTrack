@@ -1,38 +1,65 @@
-import { Platform } from "react-native";
-import * as SecureStore from "expo-secure-store";
-import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL as string;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY as string;
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { createClient } from '@supabase/supabase-js';
 
+// Ambil konfigurasi dari file .env
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+// Validasi konfigurasi
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    'Supabase URL atau Anon Key belum ditemukan. Periksa file .env!'
+  );
+}
+
+// Adapter penyimpanan sesi
 const ExpoSecureStoreAdapter = {
-  getItem: (key: string) => {
-    if (Platform.OS === "web") {
-      return Promise.resolve(typeof localStorage !== "undefined" ? localStorage.getItem(key) : null);
+  getItem: async (key: string): Promise<string | null> => {
+    if (Platform.OS === 'web') {
+      if (typeof localStorage !== 'undefined') {
+        return localStorage.getItem(key);
+      }
+      return null;
     }
+
     return SecureStore.getItemAsync(key);
   },
-  setItem: (key: string, value: string) => {
-    if (Platform.OS === "web") {
-      if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
-      return Promise.resolve();
+
+  setItem: async (key: string, value: string): Promise<void> => {
+    if (Platform.OS === 'web') {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(key, value);
+      }
+      return;
     }
-    return SecureStore.setItemAsync(key, value);
+
+    await SecureStore.setItemAsync(key, value);
   },
-  removeItem: (key: string) => {
-    if (Platform.OS === "web") {
-      if (typeof localStorage !== "undefined") localStorage.removeItem(key);
-      return Promise.resolve();
+
+  removeItem: async (key: string): Promise<void> => {
+    if (Platform.OS === 'web') {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(key);
+      }
+      return;
     }
-    return SecureStore.deleteItemAsync(key);
+
+    await SecureStore.deleteItemAsync(key);
   },
 };
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    storage: ExpoSecureStoreAdapter,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
+// Inisialisasi Supabase
+export const supabase = createClient(
+  supabaseUrl,
+  supabaseAnonKey,
+  {
+    auth: {
+      storage: ExpoSecureStoreAdapter,
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    },
+  }
+);

@@ -1,7 +1,9 @@
+
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   ScrollView,
@@ -14,11 +16,16 @@ import {
 import MenuCard from "../../components/MenuCard";
 import OrderSummary from "../../components/OrderSummary";
 
-// ==========================================
-// FITUR MODUL 5 - BAGIAN GILBERT
-// Expo Location / GPS Tracker
-// ==========================================
+// Modul 5 - Location Tracker Gilbert
 import LocationTracker from "../../components/LocationTracker";
+
+// Modul 6 - Local Notification Gilbert
+import {
+  sendLocalNotification,
+  scheduleNotification,
+  cancelAllNotifications,
+  getScheduledNotifications,
+} from "../../services/notificationService";
 
 import { getStyles } from "../../constants/styles";
 import { FoodCategory, MenuItem } from "../../constants/types";
@@ -29,30 +36,42 @@ import { fetchMenuFromAPI } from "../../services/api";
 export default function Index() {
   const router = useRouter();
 
-  // Mengambil data user dan fungsi signOut
   const { user, signOut } = useAuth();
 
   const appTitle = "FlavorTrack";
 
-  const categories: FoodCategory[] = ["food", "drink", "snack", "dessert"];
+  const categories: FoodCategory[] = [
+    "food",
+    "drink",
+    "snack",
+    "dessert",
+  ];
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<FoodCategory | null>(
-    null,
-  );
+  const [activeCategory, setActiveCategory] =
+    useState<FoodCategory | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [menuData, setMenuData] = useState<MenuItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
+  // Modul 6 - State Local Notification
+  const [scheduledNotificationId, setScheduledNotificationId] =
+    useState<string | null>(null);
+
+  const [isNotificationLoading, setIsNotificationLoading] =
+    useState(false);
+
   const styles = getStyles(isDarkMode);
 
-  // Menampilkan nama pengguna
   const displayName =
     user?.user_metadata?.full_name || user?.email || "Pelanggan";
 
-  // Mengambil daftar menu dari REST API
+  // ==========================================
+  // MENGAMBIL DATA MENU DARI REST API
+  // ==========================================
+
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -73,7 +92,164 @@ export default function Index() {
     loadData();
   }, []);
 
-  // Filter menu berdasarkan pencarian dan kategori
+  // ==========================================
+  // MODUL 6 - KIRIM LOCAL NOTIFICATION LANGSUNG
+  // ==========================================
+
+  const handleSendLocalNotification = async () => {
+    try {
+      setIsNotificationLoading(true);
+
+      const notificationId = await sendLocalNotification();
+
+      if (notificationId) {
+        Alert.alert(
+          "Berhasil! 🔔",
+          "Local Notification FlavorTrack berhasil dikirim."
+        );
+      } else {
+        Alert.alert(
+          "Notifikasi Gagal",
+          "Pastikan izin notifikasi sudah diberikan."
+        );
+      }
+    } catch (error) {
+      console.error("Local notification error:", error);
+
+      Alert.alert(
+        "Terjadi Kesalahan",
+        "Tidak dapat mengirim notifikasi."
+      );
+    } finally {
+      setIsNotificationLoading(false);
+    }
+  };
+
+  // ==========================================
+  // MODUL 6 - JADWALKAN NOTIFIKASI 10 DETIK
+  // ==========================================
+
+  const handleScheduleNotification = async () => {
+    try {
+      setIsNotificationLoading(true);
+
+      const notificationId = await scheduleNotification();
+
+      if (notificationId) {
+        setScheduledNotificationId(notificationId);
+
+        Alert.alert(
+          "Pengingat Dijadwalkan! ⏰",
+          "FlavorTrack akan mengirim notifikasi dalam 10 detik."
+        );
+      } else {
+        Alert.alert(
+          "Gagal Menjadwalkan",
+          "Pastikan izin notifikasi sudah diberikan."
+        );
+      }
+    } catch (error) {
+      console.error("Schedule notification error:", error);
+
+      Alert.alert(
+        "Terjadi Kesalahan",
+        "Tidak dapat menjadwalkan notifikasi."
+      );
+    } finally {
+      setIsNotificationLoading(false);
+    }
+  };
+
+  // ==========================================
+  // MODUL 6 - MELIHAT DAFTAR NOTIFIKASI
+  // ==========================================
+
+  const handleGetScheduledNotifications = async () => {
+    try {
+      const notifications = await getScheduledNotifications();
+
+      if (notifications.length === 0) {
+        Alert.alert(
+          "Daftar Notifikasi",
+          "Tidak ada notifikasi yang sedang dijadwalkan."
+        );
+        return;
+      }
+
+      Alert.alert(
+        "Daftar Notifikasi",
+        `Jumlah notifikasi terjadwal: ${notifications.length}\n\n${notifications
+          .map(
+            (item, index) =>
+              `${index + 1}. ${item.content.title || "Tanpa Judul"}`
+          )
+          .join("\n")}`
+      );
+    } catch (error) {
+      console.error("Get notification error:", error);
+
+      Alert.alert(
+        "Terjadi Kesalahan",
+        "Tidak dapat mengambil daftar notifikasi."
+      );
+    }
+  };
+
+  // ==========================================
+  // MODUL 6 - MEMBATALKAN SEMUA JADWAL
+  // ==========================================
+
+  const handleCancelNotifications = () => {
+    Alert.alert(
+      "Batalkan Notifikasi",
+      "Apakah kamu yakin ingin membatalkan semua notifikasi terjadwal?",
+      [
+        {
+          text: "Tidak",
+          style: "cancel",
+        },
+        {
+          text: "Ya, Batalkan",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setIsNotificationLoading(true);
+
+              const success = await cancelAllNotifications();
+
+              if (success) {
+                setScheduledNotificationId(null);
+
+                Alert.alert(
+                  "Berhasil",
+                  "Semua notifikasi terjadwal berhasil dibatalkan."
+                );
+              } else {
+                Alert.alert(
+                  "Gagal",
+                  "Tidak dapat membatalkan notifikasi."
+                );
+              }
+            } catch (error) {
+              console.error("Cancel notification error:", error);
+
+              Alert.alert(
+                "Terjadi Kesalahan",
+                "Gagal membatalkan notifikasi."
+              );
+            } finally {
+              setIsNotificationLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  // ==========================================
+  // FILTER MENU
+  // ==========================================
+
   const filteredMenu = menuData.filter((item) => {
     const matchesSearch = item.name
       .toLowerCase()
@@ -86,16 +262,21 @@ export default function Index() {
     return matchesSearch && matchesCategory;
   });
 
-  // Menambah item ke keranjang
+  // ==========================================
+  // MENAMBAH ITEM KE KERANJANG
+  // ==========================================
+
   const handleAddToCart = (item: MenuItem) => {
     setCart((prevCart) => {
-      const existingItem = prevCart.find((cartItem) => cartItem.id === item.id);
+      const existingItem = prevCart.find(
+        (cartItem) => cartItem.id === item.id
+      );
 
       if (existingItem) {
         return prevCart.map((cartItem) =>
           cartItem.id === item.id
             ? { ...cartItem, qty: cartItem.qty + 1 }
-            : cartItem,
+            : cartItem
         );
       }
 
@@ -111,16 +292,21 @@ export default function Index() {
     });
   };
 
-  // Mengurangi jumlah atau menghapus item dari keranjang
+  // ==========================================
+  // MENGURANGI ITEM KERANJANG
+  // ==========================================
+
   const handleDecreaseItem = (id: string) => {
     setCart((prevCart) => {
-      const existingItem = prevCart.find((cartItem) => cartItem.id === id);
+      const existingItem = prevCart.find(
+        (cartItem) => cartItem.id === id
+      );
 
       if (existingItem && existingItem.qty > 1) {
         return prevCart.map((cartItem) =>
           cartItem.id === id
             ? { ...cartItem, qty: cartItem.qty - 1 }
-            : cartItem,
+            : cartItem
         );
       }
 
@@ -128,8 +314,13 @@ export default function Index() {
     });
   };
 
+  // ==========================================
+  // TAMPILAN UTAMA FLAVORTRACK
+  // ==========================================
+
   return (
     <View style={styles.mainContainer}>
+
       {/* ================================== */}
       {/* HEADER FLAVORTRACK */}
       {/* ================================== */}
@@ -137,9 +328,14 @@ export default function Index() {
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>{appTitle}</Text>
+            <Text style={styles.headerTitle}>
+              {appTitle}
+            </Text>
 
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
+            <Text
+              style={styles.headerSubtitle}
+              numberOfLines={1}
+            >
               Halo, {displayName}
             </Text>
           </View>
@@ -153,8 +349,10 @@ export default function Index() {
           >
             <Switch
               value={isDarkMode}
-              onValueChange={(value) => setIsDarkMode(value)}
-              thumbColor={isDarkMode ? "#3b82f6" : "#f4f3f4"}
+              onValueChange={setIsDarkMode}
+              thumbColor={
+                isDarkMode ? "#3b82f6" : "#f4f3f4"
+              }
               trackColor={{
                 false: "#cbd5e1",
                 true: "#1e293b",
@@ -183,7 +381,8 @@ export default function Index() {
           </View>
         </View>
 
-        {/* Tombol navigasi */}
+        {/* NAVIGASI */}
+
         <View
           style={{
             flexDirection: "row",
@@ -194,7 +393,9 @@ export default function Index() {
           <Pressable
             style={{
               flex: 1,
-              backgroundColor: isDarkMode ? "#334155" : "#0f172a",
+              backgroundColor: isDarkMode
+                ? "#334155"
+                : "#0f172a",
               padding: 10,
               borderRadius: 10,
               alignItems: "center",
@@ -251,10 +452,165 @@ export default function Index() {
       </View>
 
       {/* ========================================== */}
-      {/* MODUL 5 - LOCATION TRACKER MILIK GILBERT */}
+      {/* MODUL 5 - LOCATION TRACKER GILBERT */}
       {/* ========================================== */}
 
       <LocationTracker />
+
+      {/* ========================================== */}
+      {/* MODUL 6 - LOCAL NOTIFICATION GILBERT */}
+      {/* ========================================== */}
+
+      <View
+        style={{
+          marginHorizontal: 12,
+          marginVertical: 10,
+          padding: 14,
+          backgroundColor: isDarkMode ? "#1e293b" : "#eff6ff",
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: isDarkMode ? "#334155" : "#bfdbfe",
+        }}
+      >
+        <Text
+          style={{
+            fontSize: 16,
+            fontWeight: "bold",
+            color: isDarkMode ? "#f8fafc" : "#1e3a8a",
+            marginBottom: 5,
+          }}
+        >
+          🔔 Local Notification
+        </Text>
+
+        <Text
+          style={{
+            fontSize: 12,
+            color: isDarkMode ? "#cbd5e1" : "#475569",
+            marginBottom: 12,
+          }}
+        >
+          Kelola notifikasi dan pengingat menu FlavorTrack.
+        </Text>
+
+        {/* KIRIM NOTIFIKASI LANGSUNG */}
+
+        <Pressable
+          disabled={isNotificationLoading}
+          onPress={handleSendLocalNotification}
+          style={{
+            backgroundColor: "#2563eb",
+            padding: 12,
+            borderRadius: 10,
+            alignItems: "center",
+            marginBottom: 8,
+            opacity: isNotificationLoading ? 0.6 : 1,
+          }}
+        >
+          <Text
+            style={{
+              color: "#fff",
+              fontWeight: "bold",
+              fontSize: 13,
+            }}
+          >
+            🔔 Kirim Notifikasi Sekarang
+          </Text>
+        </Pressable>
+
+        {/* JADWALKAN NOTIFIKASI */}
+
+        <Pressable
+          disabled={isNotificationLoading}
+          onPress={handleScheduleNotification}
+          style={{
+            backgroundColor: "#059669",
+            padding: 12,
+            borderRadius: 10,
+            alignItems: "center",
+            marginBottom: 8,
+            opacity: isNotificationLoading ? 0.6 : 1,
+          }}
+        >
+          <Text
+            style={{
+              color: "#fff",
+              fontWeight: "bold",
+              fontSize: 13,
+            }}
+          >
+            ⏰ Jadwalkan Notifikasi (10 Detik)
+          </Text>
+        </Pressable>
+
+        {/* LIHAT NOTIFIKASI */}
+
+        <Pressable
+          onPress={handleGetScheduledNotifications}
+          style={{
+            backgroundColor: "#7c3aed",
+            padding: 12,
+            borderRadius: 10,
+            alignItems: "center",
+            marginBottom: 8,
+          }}
+        >
+          <Text
+            style={{
+              color: "#fff",
+              fontWeight: "bold",
+              fontSize: 13,
+            }}
+          >
+            📋 Lihat Notifikasi Terjadwal
+          </Text>
+        </Pressable>
+
+        {/* BATALKAN NOTIFIKASI */}
+
+        <Pressable
+          disabled={isNotificationLoading}
+          onPress={handleCancelNotifications}
+          style={{
+            backgroundColor: "#dc2626",
+            padding: 12,
+            borderRadius: 10,
+            alignItems: "center",
+            opacity: isNotificationLoading ? 0.6 : 1,
+          }}
+        >
+          <Text
+            style={{
+              color: "#fff",
+              fontWeight: "bold",
+              fontSize: 13,
+            }}
+          >
+            ✖ Batalkan Semua Notifikasi
+          </Text>
+        </Pressable>
+
+        {isNotificationLoading && (
+          <ActivityIndicator
+            size="small"
+            color="#2563eb"
+            style={{ marginTop: 10 }}
+          />
+        )}
+
+        {scheduledNotificationId && (
+          <Text
+            style={{
+              fontSize: 10,
+              color: isDarkMode ? "#94a3b8" : "#64748b",
+              marginTop: 10,
+              textAlign: "center",
+            }}
+          >
+            ID pengingat: {scheduledNotificationId}
+          </Text>
+        )}
+      </View>
 
       {/* ================================== */}
       {/* PENCARIAN MENU */}
@@ -263,7 +619,9 @@ export default function Index() {
       <View style={styles.searchContainer}>
         <TextInput
           placeholder="Cari makanan atau minuman..."
-          placeholderTextColor={isDarkMode ? "#94a3b8" : "#64748b"}
+          placeholderTextColor={
+            isDarkMode ? "#94a3b8" : "#64748b"
+          }
           style={styles.searchInput}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -275,7 +633,10 @@ export default function Index() {
       {/* ================================== */}
 
       <View style={styles.categoryContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+        >
           <Pressable
             style={[
               styles.categoryChip,
@@ -369,14 +730,9 @@ export default function Index() {
         />
       )}
 
-      {/* ================================== */}
-      {/* RINGKASAN KERANJANG DAN CHECKOUT */}
-      {/* ================================== */}
-
-{/* ================================================== */}
-      {/* MODUL 5 - INTEGRASI CHECKOUT & HAPTIC (TEGAR)      */}
-      {/* Menghubungkan Cart, User Session, & OrderSummary   */}
-      {/* ================================================== */}
+      {/* ========================================== */}
+      {/* MODUL 5 - CHECKOUT & HAPTIC TEGAR */}
+      {/* ========================================== */}
 
       <OrderSummary
         cartData={cart}
