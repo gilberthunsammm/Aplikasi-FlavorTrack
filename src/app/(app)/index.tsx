@@ -299,7 +299,7 @@ export default function Index() {
   // ==========================================
 
   return (
-    <View style={[styles.mainContainer, { flex: 1 }]}>
+    <View style={[styles.mainContainer, { flex: 1, position: "relative" }]}>
       {/* ================================== */}
       {/* HALAMAN UTAMA YANG BISA DI-SCROLL */}
       {/* ================================== */}
@@ -307,7 +307,7 @@ export default function Index() {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
-          paddingBottom: 30,
+          paddingBottom: cart.length > 0 ? 110 : 30,
         }}
         showsVerticalScrollIndicator={true}
         keyboardShouldPersistTaps="handled"
@@ -709,21 +709,19 @@ export default function Index() {
             ))
           )}
         </View>
-
-        {/* ========================================== */}
-        {/* MODUL 5 - CHECKOUT & HAPTIC */}
-        {/* ========================================== */}
-
-        <View style={{ marginTop: 10 }}>
-          <OrderSummary
-            cartData={cart}
-            onDecrease={handleDecreaseItem}
-            onClearCart={() => setCart([])}
-            isDarkMode={isDarkMode}
-            userId={user?.id}
-          />
-        </View>
       </ScrollView>
+
+      {/* ========================================== */}
+      {/* MODUL 5 - CHECKOUT & HAPTIC (MELAYANG) */}
+      {/* ========================================== */}
+
+      <OrderSummary
+        cartData={cart}
+        onDecrease={handleDecreaseItem}
+        onClearCart={() => setCart([])}
+        isDarkMode={isDarkMode}
+        userId={user?.id}
+      />
     </View>
   );
 }

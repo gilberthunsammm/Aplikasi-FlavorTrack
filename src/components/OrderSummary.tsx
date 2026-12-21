@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Modal,
   Pressable,
+  ScrollView,
   Text,
   TouchableOpacity,
   View,
@@ -12,11 +13,7 @@ import {
 import * as Haptics from "expo-haptics";
 
 import { getStyles } from "../constants/styles";
-import {
-  CartItem,
-  formatRupiah,
-  hitungTotal,
-} from "../constants/utils";
+import { CartItem, formatRupiah, hitungTotal } from "../constants/utils";
 import { supabase } from "../lib/supabase";
 
 interface OrderSummaryProps {
@@ -34,14 +31,24 @@ const OrderSummary = ({
   isDarkMode,
   userId,
 }: OrderSummaryProps) => {
-  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [activeModal, setActiveModal] = useState<"none" | "cart" | "receipt">(
+    "none",
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   const styles = getStyles(isDarkMode);
 
+  // Reset modal jika keranjang kosong agar tidak terbuka otomatis saat tambah item baru
+  useEffect(() => {
+    if (cartData.length === 0 && activeModal !== "none") {
+      setActiveModal("none");
+    }
+  }, [cartData.length, activeModal]);
+
   if (cartData.length === 0) return null;
 
   const totalBelanja = hitungTotal(cartData);
+  const totalQty = cartData.reduce((sum, item) => sum + item.qty, 0);
 
   const currentDate = new Date().toLocaleString("id-ID", {
     weekday: "long",
@@ -55,10 +62,7 @@ const OrderSummary = ({
   // KONFIRMASI PESANAN + HAPTIC FEEDBACK
   const handleConfirmOrder = async () => {
     if (!userId) {
-      Alert.alert(
-        "Sesi tidak ditemukan",
-        "Silakan login kembali."
-      );
+      Alert.alert("Sesi tidak ditemukan", "Silakan login kembali.");
       return;
     }
 
@@ -69,202 +73,316 @@ const OrderSummary = ({
         .map((item) => `${item.qty}x ${item.name}`)
         .join(", ");
 
-      const { error } = await supabase
-        .from("orders")
-        .insert([
-          {
-            user_id: userId,
-            items_summary: itemsSummary,
-            total_price: totalBelanja,
-            status: "pending",
-          },
-        ]);
+      const { error } = await supabase.from("orders").insert([
+        {
+          user_id: userId,
+          items_summary: itemsSummary,
+          total_price: totalBelanja,
+          status: "pending",
+        },
+      ]);
 
       if (error) {
-        Alert.alert(
-          "Gagal menyimpan pesanan",
-          error.message
-        );
+        Alert.alert("Gagal menyimpan pesanan", error.message);
       } else {
-
         // HAPTIC: HP BERGETAR KETIKA PESANAN BERHASIL
         try {
           await Haptics.notificationAsync(
-            Haptics.NotificationFeedbackType.Success
+            Haptics.NotificationFeedbackType.Success,
           );
         } catch (hapticError) {
-          console.log(
-            "Haptic tidak tersedia:",
-            hapticError
-          );
+          console.log("Haptic tidak tersedia:", hapticError);
         }
 
-        setIsModalVisible(false);
+        setActiveModal("none");
         onClearCart();
 
         Alert.alert(
           "Pesanan Tersimpan!",
-          "Pesananmu sudah tercatat di Riwayat Pesanan (Supabase)."
+          "Pesananmu sudah tercatat di Riwayat Pesanan (Supabase).",
         );
       }
     } catch (err) {
-      Alert.alert(
-        "Kesalahan Jaringan",
-        "Gagal terhubung ke server Supabase."
-      );
+      Alert.alert("Kesalahan Jaringan", "Gagal terhubung ke server Supabase.");
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <View style={styles.summaryContainer}>
-      {cartData.map((item) => (
-        <View
-          key={item.id}
-          style={styles.summaryItemRow}
-        >
-          <View
+    <>
+      {/* STICKY BAR MELAYANG DI LAYAR (TIDAK PERLU SCROLL KE BAWAH) */}
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 999,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: 18,
+          backgroundColor: isDarkMode ? "#1e293b" : "#ffffff",
+          borderTopWidth: 1,
+          borderTopColor: isDarkMode ? "#334155" : "#e2e8f0",
+          elevation: 20,
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.15,
+          shadowRadius: 6,
+        }}
+      >
+        <View style={{ flex: 1, marginRight: 12 }}>
+          <Text
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              flex: 1,
+              fontSize: 12,
+              color: isDarkMode ? "#94a3b8" : "#64748b",
             }}
           >
-            <TouchableOpacity
-              style={styles.qtyBtn}
-              onPress={() => onDecrease(item.id)}
-            >
-              <Text style={styles.qtyBtnText}>-</Text>
-            </TouchableOpacity>
-
-            <Text
-              style={[
-                styles.itemText,
-                { marginHorizontal: 10 },
-              ]}
-            >
-              {item.qty}x {item.name}
-            </Text>
-          </View>
-
-          <Text style={styles.itemText}>
-            {formatRupiah(item.price * item.qty)}
+            {totalQty} item di keranjang
+          </Text>
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: "bold",
+              color: "#059669",
+            }}
+          >
+            {formatRupiah(totalBelanja)}
           </Text>
         </View>
-      ))}
 
-      <View style={styles.summaryTotalRow}>
-        <Text style={styles.summaryTotalText}>
-          Total Pembayaran
-        </Text>
-
-        <Text
-          style={[
-            styles.summaryTotalText,
-            { color: "#059669" },
-          ]}
+        <Pressable
+          style={{
+            backgroundColor: "#2563eb",
+            paddingHorizontal: 18,
+            paddingVertical: 11,
+            borderRadius: 10,
+          }}
+          onPress={() => setActiveModal("cart")}
         >
-          {formatRupiah(totalBelanja)}
-        </Text>
+          <Text
+            style={{
+              color: "#ffffff",
+              fontWeight: "bold",
+              fontSize: 14,
+            }}
+          >
+            Lihat Pesanan
+          </Text>
+        </Pressable>
       </View>
 
-      <Pressable
-        style={styles.checkoutButton}
-        onPress={() => setIsModalVisible(true)}
-      >
-        <Text style={styles.checkoutText}>
-          Pesan Sekarang
-        </Text>
-      </Pressable>
-
-      {/* MODAL STRUK PEMBAYARAN */}
+      {/* MODAL KERANJANG (BOTTOM SHEET) & STRUK PEMBAYARAN */}
       <Modal
-        visible={isModalVisible}
+        visible={activeModal !== "none"}
         transparent={true}
         animationType="fade"
+        onRequestClose={() => {
+          if (!isSaving) setActiveModal("none");
+        }}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.receiptContainer}>
-            <Text style={styles.receiptHeader}>
-              FlavorTrack
-            </Text>
+        {activeModal === "cart" ? (
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.5)",
+              justifyContent: "flex-end",
+            }}
+          >
+            <Pressable
+              style={{ flex: 1 }}
+              onPress={() => setActiveModal("none")}
+            />
 
-            <Text style={styles.receiptDate}>
-              {currentDate}
-            </Text>
-
-            <View style={styles.receiptDivider} />
-
-            {cartData.map((item) => (
-              <View
-                key={`receipt-${item.id}`}
-                style={styles.summaryItemRow}
-              >
-                <Text style={styles.receiptItemText}>
-                  {item.qty}x {item.name}
-                </Text>
-
-                <Text style={styles.receiptItemText}>
-                  {formatRupiah(item.price * item.qty)}
-                </Text>
-              </View>
-            ))}
-
-            <View style={styles.receiptDivider} />
-
-            <View style={styles.summaryTotalRow}>
-              <Text style={styles.summaryTotalText}>
-                Total
-              </Text>
-
-              <Text style={styles.receiptTotalText}>
-                {formatRupiah(totalBelanja)}
-              </Text>
-            </View>
-
-            <Text style={styles.receiptFooter}>
-              Terima kasih atas pesanan Anda!
-            </Text>
-
-            <TouchableOpacity
-              style={[
-                styles.doneButton,
-                isSaving && { opacity: 0.7 },
-              ]}
-              disabled={isSaving}
-              onPress={handleConfirmOrder}
-            >
-              {isSaving ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <Text style={styles.doneButtonText}>
-                  Selesai & Bayar
-                </Text>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
+            <View
               style={{
-                marginTop: 10,
-                alignItems: "center",
+                backgroundColor: isDarkMode ? "#1e293b" : "#ffffff",
+                borderTopLeftRadius: 20,
+                borderTopRightRadius: 20,
+                paddingHorizontal: 18,
+                paddingTop: 12,
+                paddingBottom: 24,
               }}
-              disabled={isSaving}
-              onPress={() => setIsModalVisible(false)}
             >
-              <Text
+              <View
                 style={{
-                  color: "#94a3b8",
-                  fontSize: 13,
+                  width: 40,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: isDarkMode ? "#475569" : "#cbd5e1",
+                  alignSelf: "center",
+                  marginBottom: 12,
+                }}
+              />
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 12,
                 }}
               >
-                Batal
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  style={{
+                    fontSize: 16,
+                    fontWeight: "bold",
+                    color: isDarkMode ? "#f8fafc" : "#0f172a",
+                  }}
+                >
+                  Keranjang Pesanan ({totalQty})
+                </Text>
+
+                <TouchableOpacity onPress={() => setActiveModal("none")}>
+                  <Text
+                    style={{
+                      color: isDarkMode ? "#94a3b8" : "#64748b",
+                      fontSize: 13,
+                      fontWeight: "600",
+                    }}
+                  >
+                    Tutup
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={{ maxHeight: 260 }}
+                showsVerticalScrollIndicator={true}
+              >
+                {cartData.map((item) => (
+                  <View key={item.id} style={styles.summaryItemRow}>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        flex: 1,
+                        marginRight: 8,
+                      }}
+                    >
+                      <TouchableOpacity
+                        style={styles.qtyBtn}
+                        onPress={() => onDecrease(item.id)}
+                      >
+                        <Text style={styles.qtyBtnText}>-</Text>
+                      </TouchableOpacity>
+
+                      <Text
+                        style={[
+                          styles.itemText,
+                          { marginHorizontal: 10, flexShrink: 1 },
+                        ]}
+                      >
+                        {item.qty}x {item.name}
+                      </Text>
+                    </View>
+
+                    <Text style={styles.itemText}>
+                      {formatRupiah(item.price * item.qty)}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+
+              <View style={styles.summaryTotalRow}>
+                <Text style={styles.summaryTotalText}>Total Pembayaran</Text>
+
+                <Text style={[styles.summaryTotalText, { color: "#059669" }]}>
+                  {formatRupiah(totalBelanja)}
+                </Text>
+              </View>
+
+              <Pressable
+                style={styles.checkoutButton}
+                onPress={() => setActiveModal("receipt")}
+              >
+                <Text style={styles.checkoutText}>Pesan Sekarang</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        ) : (
+          <View style={styles.modalOverlay}>
+            <View style={styles.receiptContainer}>
+              <Text style={styles.receiptHeader}>FlavorTrack</Text>
+
+              <Text style={styles.receiptDate}>{currentDate}</Text>
+
+              <View style={styles.receiptDivider} />
+
+              <ScrollView style={{ maxHeight: 220 }}>
+                {cartData.map((item) => (
+                  <View
+                    key={`receipt-${item.id}`}
+                    style={styles.summaryItemRow}
+                  >
+                    <Text
+                      style={[
+                        styles.receiptItemText,
+                        { flexShrink: 1, marginRight: 8 },
+                      ]}
+                    >
+                      {item.qty}x {item.name}
+                    </Text>
+
+                    <Text style={styles.receiptItemText}>
+                      {formatRupiah(item.price * item.qty)}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+
+              <View style={styles.receiptDivider} />
+
+              <View style={styles.summaryTotalRow}>
+                <Text style={styles.summaryTotalText}>Total</Text>
+
+                <Text style={styles.receiptTotalText}>
+                  {formatRupiah(totalBelanja)}
+                </Text>
+              </View>
+
+              <Text style={styles.receiptFooter}>
+                Terima kasih atas pesanan Anda!
+              </Text>
+
+              <TouchableOpacity
+                style={[styles.doneButton, isSaving && { opacity: 0.7 }]}
+                disabled={isSaving}
+                onPress={handleConfirmOrder}
+              >
+                {isSaving ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.doneButtonText}>Selesai & Bayar</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{
+                  marginTop: 10,
+                  alignItems: "center",
+                }}
+                disabled={isSaving}
+                onPress={() => setActiveModal("none")}
+              >
+                <Text
+                  style={{
+                    color: "#94a3b8",
+                    fontSize: 13,
+                  }}
+                >
+                  Batal
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
       </Modal>
-    </View>
+    </>
   );
 };
 
