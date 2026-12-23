@@ -1,14 +1,23 @@
-/**
- * Learn more about light and dark modes:
- * https://docs.expo.dev/guides/color-schemes/
- */
+
+import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 
+// Mengambil objek warna sesuai tema perangkat
 export function useTheme() {
-  const scheme = useColorScheme();
-  const theme = scheme === 'unspecified' ? 'light' : scheme;
+  const scheme = useColorScheme() ?? 'light';
 
-  return Colors[theme];
+  return Colors[scheme];
+}
+
+// Mengambil warna tertentu berdasarkan tema
+export function useThemeColor(
+  props: { light?: string; dark?: string },
+  colorName: keyof typeof Colors.light
+) {
+  const scheme = useColorScheme() ?? 'light';
+
+  const colorFromProps = props[scheme];
+
+  return colorFromProps ?? Colors[scheme][colorName];
 }
