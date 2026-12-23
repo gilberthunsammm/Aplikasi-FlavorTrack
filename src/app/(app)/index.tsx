@@ -20,21 +20,31 @@ import {
   getScheduledNotifications,
   scheduleNotification,
   sendLocalNotification,
+  sendTestRemotePush,
 } from "../../services/notificationService";
 
 import { getStyles } from "../../constants/styles";
 import { FoodCategory, MenuItem } from "../../constants/types";
 import { CartItem } from "../../constants/utils";
 import { useAuth } from "../../context/AuthContext";
+import { useNotifications } from "../../context/NotificationContext";
 import { fetchMenuFromAPI } from "../../services/api";
 
 export default function Index() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  const {
+    pushToken,
+    pushTokenError,
+    isRegisteringPush,
+    lastNotification,
+    lastResponse,
+    refreshPushToken,
+  } = useNotifications();
 
   const appTitle = "FlavorTrack";
 
-  const categories: FoodCategory[] = ["food", "drink", "snack", "dessert"];
+  const categories: FoodCategory[] = ["food", "drink", "snack", "dessert", "demo"];
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<FoodCategory | null>(
@@ -51,6 +61,7 @@ export default function Index() {
   >(null);
 
   const [isNotificationLoading, setIsNotificationLoading] = useState(false);
+  const [isSendingRemotePush, setIsSendingRemotePush] = useState(false);
 
   const styles = getStyles(isDarkMode);
 
@@ -109,6 +120,89 @@ export default function Index() {
       Alert.alert("Terjadi Kesalahan", "Tidak dapat mengirim notifikasi.");
     } finally {
       setIsNotificationLoading(false);
+    }
+  };
+
+  // ==========================================
+  // TEST ROUTING NOTIFIKASI (TAP -> HALAMAN)
+  // ==========================================
+
+  const handleSendRouteNotification = async (screen: "detail" | "orders") => {
+    try {
+      setIsNotificationLoading(true);
+
+      const isDetail = screen === "detail";
+      const notificationId = await sendLocalNotification({
+        title: isDetail
+          ? "FlavorTrack Promo! 🎉"
+          : "Pengingat Pesanan FlavorTrack 🧾",
+        body: isDetail
+          ? "Ketuk untuk membuka halaman Detail & Promo."
+          : "Ketuk untuk membuka halaman Riwayat Pesanan.",
+        screen,
+        type: isDetail ? "promo" : "order",
+        info: isDetail
+          ? "Diskon 25% spesial dari ketukan notifikasi FlavorTrack!"
+          : undefined,
+      });
+
+      if (notificationId) {
+        Alert.alert(
+          "Notifikasi Routing Terkirim! 🧭",
+          `Ketuk notifikasi yang muncul untuk membuka halaman ${isDetail ? "Detail & Promo" : "Riwayat Pesanan"}.`,
+        );
+      } else {
+        Alert.alert(
+          "Notifikasi Gagal",
+          "Pastikan izin notifikasi sudah diberikan.",
+        );
+      }
+    } catch (error) {
+      console.error("Route notification error:", error);
+      Alert.alert("Terjadi Kesalahan", "Tidak dapat mengirim notifikasi test.");
+    } finally {
+      setIsNotificationLoading(false);
+    }
+  };
+
+  // ==========================================
+  // TEST REMOTE PUSH NOTIFICATION (EXPO API)
+  // ==========================================
+
+  const handleSendTestRemotePush = async () => {
+    if (!pushToken) {
+      Alert.alert(
+        "Push Token Belum Tersedia",
+        pushTokenError ||
+          "Tekan 'Daftarkan / Refresh Push Token' terlebih dahulu.",
+      );
+      return;
+    }
+
+    try {
+      setIsSendingRemotePush(true);
+
+      const result = await sendTestRemotePush(pushToken, {
+        title: "Test Remote Push FlavorTrack 🚀",
+        body: "Ketuk notifikasi jarak jauh ini untuk membuka Detail & Promo.",
+        screen: "detail",
+        type: "promo",
+        info: "Promo spesial dari Remote Push Notification!",
+      });
+
+      if (result.success) {
+        Alert.alert(
+          "Remote Push Terkirim! 🚀",
+          "Notifikasi dikirim lewat Expo Push API. Cek banner notifikasi di perangkatmu.",
+        );
+      } else {
+        Alert.alert(
+          "Gagal Mengirim Remote Push",
+          result.error || "Periksa token dan koneksi internet.",
+        );
+      }
+    } finally {
+      setIsSendingRemotePush(false);
     }
   };
 
@@ -593,6 +687,247 @@ export default function Index() {
               ID pengingat: {scheduledNotificationId}
             </Text>
           )}
+
+          {/* TEST ROUTING DARI NOTIFIKASI */}
+
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+            <Pressable
+              disabled={isNotificationLoading}
+              onPress={() => handleSendRouteNotification("detail")}
+              style={{
+                flex: 1,
+                backgroundColor: "#0284c7",
+                padding: 10,
+                borderRadius: 10,
+                alignItems: "center",
+                opacity: isNotificationLoading ? 0.6 : 1,
+              }}
+            >
+              <Text
+                style={{
+                  color: "#fff",
+                  fontWeight: "bold",
+                  fontSize: 12,
+                }}
+              >
+                🧭 Tap → Detail
+              </Text>
+            </Pressable>
+
+            <Pressable
+              disabled={isNotificationLoading}
+              onPress={() => handleSendRouteNotification("orders")}
+              style={{
+                flex: 1,
+                backgroundColor: "#0d9488",
+                padding: 10,
+                borderRadius: 10,
+                alignItems: "center",
+                opacity: isNotificationLoading ? 0.6 : 1,
+              }}
+            >
+              <Text
+                style={{
+                  color: "#fff",
+                  fontWeight: "bold",
+                  fontSize: 12,
+                }}
+              >
+                🧾 Tap → Pesanan
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* ========================================== */}
+        {/* MODUL 6 - PUSH TOKEN, REMOTE PUSH & RECEIVER */}
+        {/* ========================================== */}
+
+        <View
+          style={{
+            marginHorizontal: 12,
+            marginBottom: 10,
+            padding: 14,
+            backgroundColor: isDarkMode ? "#1e293b" : "#f0fdf4",
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: isDarkMode ? "#334155" : "#bbf7d0",
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: "bold",
+              color: isDarkMode ? "#f8fafc" : "#14532d",
+              marginBottom: 5,
+            }}
+          >
+            📲 Push Token & Penerima Notifikasi
+          </Text>
+
+          <Text
+            style={{
+              fontSize: 12,
+              color: isDarkMode ? "#cbd5e1" : "#475569",
+              marginBottom: 10,
+            }}
+          >
+            Registrasi Expo Push Token, uji remote push, dan pantau notifikasi
+            masuk / routing.
+          </Text>
+
+          {/* STATUS TOKEN */}
+
+          <View
+            style={{
+              padding: 10,
+              borderRadius: 10,
+              backgroundColor: isDarkMode ? "#0f172a" : "#ffffff",
+              borderWidth: 1,
+              borderColor: isDarkMode ? "#334155" : "#d1fae5",
+              marginBottom: 10,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: "bold",
+                color: isDarkMode ? "#94a3b8" : "#64748b",
+                marginBottom: 4,
+              }}
+            >
+              Expo Push Token:
+            </Text>
+
+            {isRegisteringPush ? (
+              <ActivityIndicator size="small" color="#059669" />
+            ) : pushToken ? (
+              <Text
+                selectable
+                style={{
+                  fontSize: 11,
+                  color: "#059669",
+                  fontWeight: "600",
+                }}
+              >
+                {pushToken}
+              </Text>
+            ) : (
+              <Text
+                style={{
+                  fontSize: 11,
+                  color: "#dc2626",
+                }}
+              >
+                {pushTokenError || "Token belum terdaftar."}
+              </Text>
+            )}
+          </View>
+
+          <Pressable
+            disabled={isRegisteringPush}
+            onPress={refreshPushToken}
+            style={{
+              backgroundColor: "#059669",
+              padding: 12,
+              borderRadius: 10,
+              alignItems: "center",
+              marginBottom: 8,
+              opacity: isRegisteringPush ? 0.6 : 1,
+            }}
+          >
+            <Text
+              style={{
+                color: "#fff",
+                fontWeight: "bold",
+                fontSize: 13,
+              }}
+            >
+              🔄 Daftarkan / Refresh Push Token
+            </Text>
+          </Pressable>
+
+          <Pressable
+            disabled={isSendingRemotePush || !pushToken}
+            onPress={handleSendTestRemotePush}
+            style={{
+              backgroundColor: pushToken ? "#ea580c" : "#94a3b8",
+              padding: 12,
+              borderRadius: 10,
+              alignItems: "center",
+              opacity: isSendingRemotePush ? 0.6 : 1,
+            }}
+          >
+            {isSendingRemotePush ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Text
+                style={{
+                  color: "#fff",
+                  fontWeight: "bold",
+                  fontSize: 13,
+                }}
+              >
+                🚀 Kirim Test Push Jarak Jauh
+              </Text>
+            )}
+          </Pressable>
+
+          {/* LOG PENERIMA NOTIFIKASI & ROUTING */}
+
+          <View
+            style={{
+              marginTop: 10,
+              padding: 10,
+              borderRadius: 10,
+              backgroundColor: isDarkMode ? "#0f172a" : "#ffffff",
+              borderWidth: 1,
+              borderColor: isDarkMode ? "#334155" : "#d1fae5",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: "bold",
+                color: isDarkMode ? "#cbd5e1" : "#334155",
+                marginBottom: 3,
+              }}
+            >
+              Notifikasi Masuk Terakhir (Foreground):
+            </Text>
+            <Text
+              style={{
+                fontSize: 11,
+                color: isDarkMode ? "#94a3b8" : "#64748b",
+                marginBottom: 8,
+              }}
+            >
+              {lastNotification
+                ? `[${lastNotification.timestamp}] ${lastNotification.title} — ${lastNotification.body}`
+                : "Belum ada notifikasi masuk."}
+            </Text>
+
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: "bold",
+                color: isDarkMode ? "#cbd5e1" : "#334155",
+                marginBottom: 3,
+              }}
+            >
+              Tap & Routing Terakhir:
+            </Text>
+            <Text
+              style={{
+                fontSize: 11,
+                color: isDarkMode ? "#94a3b8" : "#64748b",
+              }}
+            >
+              {lastResponse
+                ? `[${lastResponse.timestamp}] ${lastResponse.title} → ${lastResponse.route || "/(app)"}`
+                : "Belum ada notifikasi yang diketuk."}
+            </Text>
+          </View>
         </View>
 
         {/* ================================== */}

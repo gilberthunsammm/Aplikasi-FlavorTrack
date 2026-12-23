@@ -1,7 +1,31 @@
+import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+
+export interface NotificationPayloadOptions {
+  title?: string;
+  body?: string;
+  screen?: "index" | "detail" | "orders";
+  type?: string;
+  info?: string;
+}
+
+export interface PushRegistrationResult {
+  token: string | null;
+  error: string | null;
+}
+
+export interface NotificationRouteTarget {
+  pathname: "/(app)" | "/(app)/detail" | "/(app)/orders";
+  params?: Record<string, string>;
+}
+
+export interface RemotePushTestResult {
+  success: boolean;
+  error?: string;
+}
 
 // ==========================================
 // 1. KONFIGURASI NOTIFICATION HANDLER
@@ -9,7 +33,6 @@ import { Platform } from "react-native";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
     shouldShowBanner: true,
@@ -36,17 +59,22 @@ async function setupNotificationChannel(): Promise<boolean> {
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: "#2563eb",
-      sound: "default",
     });
 
     console.log("Notification channel berhasil dibuat.");
 
     return true;
   } catch (error) {
-    console.warn(
-      "Notification channel gagal dibuat. Melanjutkan proses:",
-      error,
-    );
+    if (isRunningInExpoGo()) {
+      console.log(
+        "Notification channel dilewati di Expo Go (akan aktif di Development Build).",
+      );
+    } else {
+      console.warn(
+        "Notification channel gagal dibuat. Melanjutkan proses:",
+        error,
+      );
+    }
 
     // Jangan menghentikan aplikasi jika channel gagal.
     return false;
@@ -104,33 +132,65 @@ export async function requestNotificationPermission(): Promise<boolean> {
 // 4. REGISTRASI EXPO PUSH NOTIFICATION
 // ==========================================
 
-export async function registerForPushNotifications(): Promise<string | null> {
-  if (Platform.OS === "web") {
+export function getExpoPushProjectId(): string | null {
+  const candidate =
+    Constants.expoConfig?.extra?.eas?.projectId ??
+    Constants.easConfig?.projectId ??
+    process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+
+  if (typeof candidate !== "string") {
     return null;
+  }
+
+  const trimmed = candidate.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export async function registerForPushNotificationsWithStatus(): Promise<PushRegistrationResult> {
+  if (Platform.OS === "web") {
+    return {
+      token: null,
+      error: "Push notification native tidak tersedia di platform web.",
+    };
   }
 
   if (!Device.isDevice) {
     console.log("Push notification membutuhkan perangkat fisik.");
-    return null;
+    return {
+      token: null,
+      error: "Push notification membutuhkan perangkat fisik (bukan emulator/simulator).",
+    };
   }
 
   try {
     const hasPermission = await requestNotificationPermission();
 
     if (!hasPermission) {
-      return null;
+      return {
+        token: null,
+        error: "Izin notifikasi belum diberikan oleh pengguna.",
+      };
     }
 
-    // Mengambil project ID dari konfigurasi Expo.
-    const projectId =
-      Constants.expoConfig?.extra?.eas?.projectId ??
-      Constants.easConfig?.projectId;
+    if (Platform.OS === "android" && isRunningInExpoGo()) {
+      return {
+        token: null,
+        error:
+          "Remote Push Notification di Android tidak didukung di Expo Go (sejak SDK 53). Gunakan Development Build untuk mendapatkan Expo Push Token.",
+      };
+    }
+
+    const projectId = getExpoPushProjectId();
 
     if (!projectId) {
       console.warn(
         "EAS Project ID belum ditemukan. Periksa konfigurasi app.json.",
       );
-      return null;
+      return {
+        token: null,
+        error:
+          "EAS Project ID belum ditemukan di app.json (expo.extra.eas.projectId). Jalankan 'npx eas-cli init' untuk mengisinya.",
+      };
     }
 
     const token = (
@@ -141,19 +201,35 @@ export async function registerForPushNotifications(): Promise<string | null> {
 
     console.log("Expo Push Token:", token);
 
-    return token;
+    return {
+      token,
+      error: null,
+    };
   } catch (error) {
     console.error("Gagal mendaftarkan Push Notification:", error);
 
-    return null;
+    return {
+      token: null,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal mendapatkan Expo Push Token.",
+    };
   }
+}
+
+export async function registerForPushNotifications(): Promise<string | null> {
+  const result = await registerForPushNotificationsWithStatus();
+  return result.token;
 }
 
 // ==========================================
 // 5. MENGIRIM LOCAL NOTIFICATION LANGSUNG
 // ==========================================
 
-export async function sendLocalNotification(): Promise<string | null> {
+export async function sendLocalNotification(
+  options?: NotificationPayloadOptions,
+): Promise<string | null> {
   try {
     const hasPermission = await requestNotificationPermission();
 
@@ -163,12 +239,13 @@ export async function sendLocalNotification(): Promise<string | null> {
 
     const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
-        title: "FlavorTrack 🍽️",
-        body: "Selamat datang kembali di FlavorTrack!",
+        title: options?.title ?? "FlavorTrack 🍽️",
+        body: options?.body ?? "Selamat datang kembali di FlavorTrack!",
         sound: "default",
         data: {
-          screen: "index",
-          type: "welcome",
+          screen: options?.screen ?? "index",
+          type: options?.type ?? "welcome",
+          ...(options?.info ? { info: options.info } : {}),
         },
       },
       trigger: null,
@@ -188,7 +265,10 @@ export async function sendLocalNotification(): Promise<string | null> {
 // 6. MENJADWALKAN LOCAL NOTIFICATION
 // ==========================================
 
-export async function scheduleNotification(): Promise<string | null> {
+export async function scheduleNotification(
+  seconds = 10,
+  options?: NotificationPayloadOptions,
+): Promise<string | null> {
   try {
     const hasPermission = await requestNotificationPermission();
 
@@ -198,17 +278,18 @@ export async function scheduleNotification(): Promise<string | null> {
 
     const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
-        title: "FlavorTrack 🍽️",
-        body: "Jangan lupa cek menu favoritmu hari ini!",
+        title: options?.title ?? "FlavorTrack 🍽️",
+        body: options?.body ?? "Jangan lupa cek menu favoritmu hari ini!",
         sound: "default",
         data: {
-          screen: "index",
-          type: "reminder",
+          screen: options?.screen ?? "orders",
+          type: options?.type ?? "reminder",
+          ...(options?.info ? { info: options.info } : {}),
         },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 10,
+        seconds,
         repeats: false,
       },
     });
@@ -277,5 +358,131 @@ export async function getScheduledNotifications() {
     console.error("Gagal mengambil daftar notifikasi:", error);
 
     return [];
+  }
+}
+
+// ==========================================
+// 10. RESOLUSI RUTE DARI PAYLOAD NOTIFIKASI
+// ==========================================
+
+export function resolveNotificationRoute(
+  rawData: Record<string, unknown> | undefined,
+): NotificationRouteTarget {
+  const data = rawData ?? {};
+  const screenRaw =
+    typeof data.screen === "string"
+      ? data.screen
+      : typeof data.route === "string"
+        ? data.route
+        : "";
+  const screen = screenRaw.trim().toLowerCase();
+  const type = typeof data.type === "string" ? data.type.trim().toLowerCase() : "";
+  const info =
+    typeof data.info === "string" && data.info.trim().length > 0
+      ? data.info.trim()
+      : "Promo spesial dari notifikasi FlavorTrack!";
+
+  if (
+    screen === "detail" ||
+    screen === "/detail" ||
+    screen === "/(app)/detail" ||
+    type === "promo"
+  ) {
+    return {
+      pathname: "/(app)/detail",
+      params: { info, isDark: "false" },
+    };
+  }
+
+  if (
+    screen === "orders" ||
+    screen === "/orders" ||
+    screen === "/(app)/orders" ||
+    type === "order" ||
+    type === "reminder"
+  ) {
+    return {
+      pathname: "/(app)/orders",
+      params: { isDark: "false" },
+    };
+  }
+
+  return {
+    pathname: "/(app)",
+  };
+}
+
+// ==========================================
+// 11. PENGUJIAN REMOTE PUSH VIA EXPO PUSH API
+// ==========================================
+
+export async function sendTestRemotePush(
+  expoPushToken: string,
+  options?: NotificationPayloadOptions,
+): Promise<RemotePushTestResult> {
+  const token = expoPushToken.trim();
+
+  if (!token) {
+    return {
+      success: false,
+      error: "Expo Push Token masih kosong. Daftarkan token terlebih dahulu.",
+    };
+  }
+
+  try {
+    const response = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Accept-encoding": "gzip, deflate",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        to: token,
+        sound: "default",
+        title: options?.title ?? "FlavorTrack Promo! 🎉",
+        body:
+          options?.body ??
+          "Ketuk notifikasi ini untuk membuka halaman Detail & Promo.",
+        data: {
+          screen: options?.screen ?? "detail",
+          type: options?.type ?? "promo",
+          info:
+            options?.info ?? "Promo spesial dari Remote Push FlavorTrack!",
+        },
+      }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      return {
+        success: false,
+        error: result?.errors?.[0]?.message ?? `HTTP error ${response.status}`,
+      };
+    }
+
+    if (result?.data?.status === "error") {
+      return {
+        success: false,
+        error:
+          result?.data?.message ??
+          "Server Expo menolak pengiriman push notification.",
+      };
+    }
+
+    console.log("Test Remote Push terkirim:", result);
+
+    return { success: true };
+  } catch (error) {
+    console.error("Gagal mengirim Test Remote Push:", error);
+
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan jaringan saat mengirim remote push.",
+    };
   }
 }
