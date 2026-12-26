@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -44,7 +45,7 @@ export default function Index() {
 
   const appTitle = "FlavorTrack";
 
-  const categories: FoodCategory[] = ["food", "drink", "snack", "dessert", "demo"];
+  const categories: FoodCategory[] = ["food", "drink", "snack", "dessert"];
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<FoodCategory | null>(
@@ -174,7 +175,7 @@ export default function Index() {
       Alert.alert(
         "Push Token Belum Tersedia",
         pushTokenError ||
-          "Tekan 'Daftarkan / Refresh Push Token' terlebih dahulu.",
+        "Tekan 'Daftarkan / Refresh Push Token' terlebih dahulu.",
       );
       return;
     }
@@ -346,9 +347,9 @@ export default function Index() {
         return prevCart.map((cartItem) =>
           cartItem.id === item.id
             ? {
-                ...cartItem,
-                qty: cartItem.qty + 1,
-              }
+              ...cartItem,
+              qty: cartItem.qty + 1,
+            }
             : cartItem,
         );
       }
@@ -377,9 +378,9 @@ export default function Index() {
         return prevCart.map((cartItem) =>
           cartItem.id === id
             ? {
-                ...cartItem,
-                qty: cartItem.qty - 1,
-              }
+              ...cartItem,
+              qty: cartItem.qty - 1,
+            }
             : cartItem,
         );
       }
@@ -412,12 +413,30 @@ export default function Index() {
 
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>{appTitle}</Text>
+            <View
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <Image
+                source={require("../../../assets/images/flavortrack-logo.png")}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 10,
+                }}
+                contentFit="cover"
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.headerTitle}>{appTitle}</Text>
 
-              <Text style={styles.headerSubtitle} numberOfLines={1}>
-                Halo, {displayName}
-              </Text>
+                <Text style={styles.headerSubtitle} numberOfLines={1}>
+                  Halo, {displayName}
+                </Text>
+              </View>
             </View>
 
             <View

@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 
+import { Image } from 'expo-image';
 import {
   View,
   Text,
@@ -136,6 +137,12 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.card}>
+          <Image
+            source={require('../../../assets/images/flavortrack-logo.png')}
+            style={styles.logo}
+            contentFit="cover"
+          />
+
           <Text style={styles.brand}>FlavorTrack</Text>
 
           <Text style={styles.title}>
@@ -286,6 +293,14 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     textAlign: 'center',
     marginBottom: 6,
+  },
+
+  logo: {
+    width: 88,
+    height: 88,
+    borderRadius: 20,
+    alignSelf: 'center',
+    marginBottom: 14,
   },
 
   title: {
